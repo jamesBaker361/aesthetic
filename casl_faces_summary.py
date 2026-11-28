@@ -3,7 +3,8 @@
 # target change, dCLIP and |target change| at that alpha, dL_clip, and the "Recon." EPR_real. -> {root}/summary.csv,
 # and the --top configs by best-alpha EPR (among those with every stage-1 attribute) -> {root}/best_configs.txt,
 # "{run} {snapshot}" per line, for scripts/casl_faces_sweep.sh STAGE=2 (edit the file to pick others). EPR is a
-# ratio, so an edit that barely changes anything can still score well: check d_target next to it.
+# ratio, so an edit that barely changes anything can still score well: configs whose mean |target change| (at the
+# best alphas) is under --min_target are not picked.
 # Run: python casl_faces_summary.py
 import argparse
 import glob
@@ -15,6 +16,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--root", type=str, default="evaluation/casl_faces")
 parser.add_argument("--top", type=int, default=4)
 parser.add_argument("--min_attrs", type=int, default=2, help="configs scored on fewer attributes are not picked")
+parser.add_argument("--min_target", type=float, default=0.5, help="nor are those with a smaller mean d_target")
 
 CONFIG = ["model", "start", "t_start", "n_steps", "t_edit", "block", "optimizer", "lr", "lambda_clip", "lambda_recon",
           "ref"]
@@ -41,11 +43,11 @@ def main(args):
     with pd.option_context("display.max_rows", 500, "display.width", 250, "display.float_format", "{:.3f}".format):
         print(out[keys + ["EPR_best", "EPR_mean", "d_target", "d_target_signed", "d_clip", "d_clip_max", "dL_clip",
                           "alpha_best", "fire", "EPR_recon", "n_attrs"]].to_string(index=False))
-    top = out[out["n_attrs"] >= args.min_attrs].head(args.top)
+    top = out[(out["n_attrs"] >= args.min_attrs) & (out["d_target"] >= args.min_target)].head(args.top)
     with open(os.path.join(args.root, "best_configs.txt"), "w") as f:
         f.writelines(f"{r.run} {int(r.step)}\n" for r in top.itertuples())
     print(f"-> {os.path.join(args.root, 'best_configs.txt')}:")
-    print(top[keys + ["EPR_best", "d_clip"]].to_string(index=False))
+    print(top[keys + ["EPR_best", "d_target", "d_clip"]].to_string(index=False))
 
 
 if __name__ == "__main__":
