@@ -5,7 +5,7 @@
 # "{run} {snapshot}" per line, for scripts/casl_faces_sweep.sh STAGE=2 (edit the file to pick others). EPR is a
 # ratio, so an edit that barely changes anything can still score well: configs whose mean |target change| (at the
 # best alphas) is under --min_target are not picked.
-# Run: python casl_faces_summary.py
+# Run: sbatch runpycpu_chip.sh casl_faces_summary.py
 import argparse
 import glob
 import os

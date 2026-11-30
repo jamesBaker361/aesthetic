@@ -2,7 +2,7 @@
 # .npz, grids or cache): every run's results.csv rows, config.json, training loss log (train/{attr}.json) and the
 # snapshots' latent rankings (train/{attr}_s{step}.npz's latents and column norms, not W), and best_configs.txt.
 # -> --out (gzipped JSON). collect / load are what the notebook calls.
-# Run on the cluster: python casl_faces_bundle.py   (then copy evaluation/casl_faces/casl_faces_data.json.gz)
+# Run: sbatch runpycpu_chip.sh casl_faces_bundle.py   (then copy evaluation/casl_faces/casl_faces_data.json.gz)
 import argparse
 import glob
 import gzip

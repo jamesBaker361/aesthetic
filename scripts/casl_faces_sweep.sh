@@ -4,7 +4,7 @@
 #                      Adam lr {1e-3, 1e-2} x lambda_clip : lambda_recon {3:1 (the paper's faces), 10:1}, each on
 #                      Smiling + Blond_Hair; W snapshots at 1,000 / 3,000 / 5,000 steps, all evaluated; k = 1, the
 #                      paper's alpha grid (Fig. 4). One prepare job per pipeline fills its trajectory cache first.
-#   STAGE=2            each "{run} {snapshot}" of $ROOT/best_configs.txt (python casl_faces_summary.py) on all 5
+#   STAGE=2            each "{run} {snapshot}" of $ROOT/best_configs.txt (sbatch runpycpu_chip.sh casl_faces_summary.py) on all 5
 #                      attributes (Table 1's), k = 1, 2, 4 at that snapshot - the same out_dirs, so stage 1's maps
 #                      and rows are reused
 #   pipelines          turbo_noise   sdxl-turbo, forward noise to t = 749, 3 steps (749, 499, 250), edit t >= 400
@@ -12,7 +12,7 @@
 #                      base_invert   SDXL base, DDIM inversion to t = 999, 50 steps, edit t >= 500 (the paper's
 #                                    App. 7.4, with the Turbo SAEs off their training model)
 # Before: python prepare_celebahq.py (data/celebahq), then sbatch runpygpu_chip.sh train_celeba_classifier.py.
-# Results -> evaluation/casl_faces/{run}/results.csv; python casl_faces_summary.py tabulates them.
+# Results -> evaluation/casl_faces/{run}/results.csv; sbatch runpycpu_chip.sh casl_faces_summary.py tabulates them.
 # Run from the repo root on the cluster: bash scripts/casl_faces_sweep.sh   (DRY=1 to only print the commands)
 #   RUNNER=...  the slurm wrapper (default runpygpu_chip_40.sh)
 

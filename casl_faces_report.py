@@ -8,13 +8,12 @@
 #                           casl_faces_summary.py does: best-alpha EPR, |target change|, dCLIP, dL_clip, fire rate
 #   curves_{run}_s{step}.png EPR, signed target change and dCLIP against alpha: a row per k, a line per attribute
 #   grids_{run}_s{step}.png the first test image per attribute: real | reconstruction | each alpha (k = 1)
-# Run (after STAGE=2): python casl_faces_report.py
+# Run (after STAGE=2): sbatch runpycpu_chip.sh casl_faces_report.py   (or locally: --root casl_faces)
 import argparse
 import glob
 import os
 
 import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -202,4 +201,5 @@ def main(args):
 
 
 if __name__ == "__main__":
+    matplotlib.use("Agg")  # not on import: the notebook plots inline
     main(parser.parse_args())

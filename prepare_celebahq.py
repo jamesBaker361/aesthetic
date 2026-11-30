@@ -5,7 +5,7 @@
 # Source: --src_dir (an unpacked CelebAMask-HQ), else kagglehub.dataset_download(--kaggle_handle).
 # -> {out_dir}/{size}/{idx}.jpg (resized, JPEG q95) and {out_dir}/attrs.csv: idx, file (relative to out_dir),
 # split, and one 0 / 1 column per attribute in the annotation file's order.
-# Run: python prepare_celebahq.py   (CPU is enough: sbatch runpycpu_chip.sh prepare_celebahq.py)
+# Run: sbatch runpycpu_chip.sh prepare_celebahq.py
 import argparse
 import os
 
