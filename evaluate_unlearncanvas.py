@@ -2761,8 +2761,9 @@ def build_results(args, answers: list, var_list: list):
 
     write_outputs_results(args, df.drop(columns=["latents", "base_image"] + ([] if args.per_seed else ["seed"])),
                           filename="uc_results.csv", keys=keys,
+                          # --per_seed (scripts/uc_seeds.sh): one job per block shares an out_dir, so per block too
                           replace_on=["subject", "method", "k_metric", "remove_mode", "remove_scale",
-                                      "auto_gamma_target"],
+                                      "auto_gamma_target"] + (["block"] if args.per_seed else []),
                           defaults={"k_metric": "single", "remove_mode": "direct", "auto_gamma_target": 0.0,
                                     # rows from before --remove_scale: edits zeroed (0), the unedited model is 1
                                     "remove_scale": lambda old: np.where(old["kind"] == "base", 1.0, 0.0)})
@@ -3416,7 +3417,8 @@ def build_inject_results(args, jobs: list, base_by_name: dict):
     shown = [m for m in ["mask_iou", "base_subject_remaining", "vqa_subject_gain", "uc_classified_as",
                          "uc_p_target_gain", "background_psnr"] if m in df and df[m].notna().any()]
     print(df.groupby(["concept_type", "method", "kind", "k_metric", "strength"])[shown].mean().to_string())
-    write_outputs_results(args, df, filename="uc_inject_results.csv", keys=keys, replace_on=["subject", "method"])
+    write_outputs_results(args, df, filename="uc_inject_results.csv", keys=keys,
+                          replace_on=["subject", "method"] + (["block"] if args.per_seed else []))
     return df
 
 

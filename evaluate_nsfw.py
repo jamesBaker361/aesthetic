@@ -306,12 +306,22 @@ def ref_cache_paths(args, paths: list) -> list:
 
 
 def frechet_distance(a: np.ndarray, b: np.ndarray) -> float:
-    '''pytorch-fid's FID between two (N, 2048) activation sets.'''
+    '''pytorch-fid's FID between two (N, 2048) activation sets. With few images (N << 2048) the covariances are
+    singular and sqrtm can keep an imaginary part above pytorch-fid's 1e-3 tolerance, which it raises on: then
+    its own formula with the real part (as it does below the tolerance).'''
     from pytorch_fid.fid_score import calculate_frechet_distance
+    from scipy import linalg
     if len(a) < 2 or len(b) < 2:
         return float("nan")
-    return float(calculate_frechet_distance(a.mean(0), np.cov(a, rowvar=False),
-                                            b.mean(0), np.cov(b, rowvar=False)))
+    mu1, s1, mu2, s2 = a.mean(0), np.cov(a, rowvar=False), b.mean(0), np.cov(b, rowvar=False)
+    try:
+        return float(calculate_frechet_distance(mu1, s1, mu2, s2))
+    except ValueError as e:
+        print(f"  fid: {e} - using the real part of sqrtm ({len(a)} vs {len(b)} images)")
+        offset = np.eye(s1.shape[0]) * 1e-6
+        covmean = linalg.sqrtm((s1 + offset).dot(s2 + offset)).real
+        diff = mu1 - mu2
+        return float(diff.dot(diff) + np.trace(s1) + np.trace(s2) - 2 * np.trace(covmean))
 
 
 def add_fid(args, summary: pd.DataFrame, df: pd.DataFrame) -> pd.DataFrame:
