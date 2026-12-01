@@ -2292,7 +2292,8 @@ def run_auto_gamma(args, models: UCModels, entries: list, var_list: list, block_
                   f"rel. change on/off mask {res['change_on']:.3f}/{res['change_off']:.3f} | curve {res['curve']}")
         path = auto_gamma_path(args, concept, method)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        save_json(path, caches[path])
+        # merged into the file as it is now: other jobs of this out_dir (blocks, targets) may have added their own
+        save_json(path, {**load_json(path, {}), **caches[path]})
         del data
 
     # random controls: the mean gamma found for the same concept at the same block
@@ -3125,7 +3126,7 @@ def run_inject_auto_strength(args, models: UCModels, entries: list, var_list: li
             del probes
         for path, cache in caches.items():
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            save_json(path, cache)
+            save_json(path, {**load_json(path, {}), **cache})  # merged: as the auto-gamma cache
 
     out = []
     for v, res in found:
