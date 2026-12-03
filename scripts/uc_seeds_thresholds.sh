@@ -7,7 +7,7 @@
 # for ESSI / OSP / adaptive (same auto-k sets, all four blocks, one job per rule x block), and SAeUron's searched
 # tau / gamma (one job per block): its removal and alpha = -gamma are uc_seeds.sh's (cached), only auto alpha is new.
 # Same 5 eval seeds / base copies / --per_seed as uc_seeds.sh, same out_dirs (features, caches and the unedited
-# images are reused; new gammas get their own g{gamma}/ folders, new alphas s{alpha}/). Each T writes its own
+# images are reused; each T's removal images go to their own autog{1 - T}/ folders, new alphas to s{alpha}/). Each T writes its own
 # tables: $OUTPUTS_t{T} - the insertion rows are replaced per subject x method x block, whatever the threshold.
 # New work: the probe searches (cheap) and the edits at the new gamma / alpha - for the auto-k rules a full answer
 # set per edit, about as long as uc_seeds.sh's per-block jobs.

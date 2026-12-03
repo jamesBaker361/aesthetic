@@ -2051,6 +2051,10 @@ def edit_dir(args, v: dict, root: str = "answers") -> str:
         parts.append(f"a{v['gamma']:g}")
     elif len(args.remove_scale) > 1 and not args.auto_gamma and args.remove_scale_preset == "none":
         parts.append(f"g{v['gamma']:g}")
+    elif args.auto_gamma and v.get("auto_gamma_target", 0.05) not in (0.0, 0.05):
+        # a non-default --auto_gamma_target gets its own folder: runs at different targets would otherwise
+        # empty each other's folders (the default's path is unchanged)
+        parts.append(f"autog{v['auto_gamma_target']:g}")
     return os.path.join(*parts)
 
 
