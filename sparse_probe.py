@@ -408,7 +408,7 @@ class OptimalSparseProbe:
 
 def smallest_k(idx: np.ndarray, val: np.ndarray, labels: np.ndarray, groups: np.ndarray, n_dirs: int,
                order: list, frac: float = 0.95, metric: str = "accuracy", test_frac: float = 0.2,
-               seed: int = 0, C: float = 1.0, subsets: dict = None) -> dict:
+               seed: int = 0, C: float = 1.0, subsets: dict = None, min_k: int = 1) -> dict:
     '''
     Fewest leading latents of `order` (most important first) whose joint
     logistic regression classifies the patches at least frac x as well as one
@@ -419,6 +419,7 @@ def smallest_k(idx: np.ndarray, val: np.ndarray, labels: np.ndarray, groups: np.
     (every evaluated k is kept in "curve" to check that).
     subsets ({k: latents}) replaces order[:k] for a probe whose k-sparse sets aren't nested (optimal sparse
     probing); the search is then over its k only.
+    min_k: never fewer latents than this (the search starts there; fewer candidates: all of them).
     Returns {"k", "latents", "full", "target", "score", "curve", "metric", "order"} - "order" is the
     ranking searched, so a fixed top-k of the same ranking can be compared with the k found.
     '''
@@ -451,6 +452,7 @@ def smallest_k(idx: np.ndarray, val: np.ndarray, labels: np.ndarray, groups: np.
     target = frac * full
     curve = {}
     ks = sorted(subsets) if subsets is not None else list(range(1, len(order) + 1))
+    ks = [k for k in ks if k >= min_k] or ks[-1:]
     pick = subsets.get if subsets is not None else (lambda k: list(order[:k]))
 
     def at(k):
@@ -571,7 +573,8 @@ def select_bce_and_f1(idx: np.ndarray, val: np.ndarray, labels: np.ndarray, n_di
             else:
                 order = lasso_select(idx, val, labels, n_dirs, auto["max_k"])["idx"]
             res = smallest_k(idx, val, labels, auto["groups"], n_dirs, order[:auto["max_k"]],
-                             frac=auto["frac"], metric=auto["metric"], seed=auto["seed"], **search)
+                             frac=auto["frac"], metric=auto["metric"], seed=auto["seed"],
+                             min_k=auto.get("min_k", 1), **search)
             if rule == "osp":  # "order": the largest k's support, for --inject_top_k
                 res["order"] = solved[max(solved)]["idx"] if solved else []
                 extra = {"settings": s, "selection_flops": float(probe.flops), "n_filtered": len(probe.filtered),

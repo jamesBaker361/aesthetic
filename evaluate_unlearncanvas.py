@@ -169,7 +169,7 @@
 # latents are ordered by importance (the rule: per-latent BCE, per-latent F1,
 # or lasso weight) and a binary search finds the fewest leading ones whose
 # joint logistic regression classifies the mask patches at least
-# --auto_k_frac (0.95) as well as one on every latent (sparse_probe.smallest_k;
+# --auto_k_frac (0.95) as well as one on every latent, never fewer than --auto_k_min_k (1) (sparse_probe.smallest_k;
 # --auto_k_metric on held-out discovery images, ~20% of them). That set is
 # zeroed; n_latents says how many, probe_score_all_latents / _k_latents the
 # two scores, and the log prints every k the search tried. The k_metric column
@@ -519,6 +519,8 @@ parser.add_argument("--sparse_k", type=int, default=0,
                          "adaptive still runs its whole schedule); 0 = the search")
 parser.add_argument("--auto_k_frac", type=float, default=0.95)
 parser.add_argument("--auto_k_max", type=int, default=64, help="most latents the search may keep")
+parser.add_argument("--auto_k_min_k", type=int, default=1,
+                    help="fewest latents the search may keep (k_metric gets a _min{k} suffix when > 1)")
 parser.add_argument("--auto_k_metric", type=str, default="accuracy",
                     choices=["accuracy", "balanced_accuracy", "f1"],
                     help="held-out patch classification score the search compares")
@@ -1545,7 +1547,7 @@ def run_tag(args) -> str:
     elif args.remove_scale != [0.0]:
         tag += f"_{mode}" + "_".join(f"{x:g}" for x in args.remove_scale)
     if args.auto_k:
-        tag += f"_auto{args.auto_k_frac:g}"
+        tag += f"_auto{args.auto_k_frac:g}" + (f"_min{args.auto_k_min_k}" if args.auto_k_min_k > 1 else "")
     if args.tag:
         tag += f"_{args.tag}"
     return tag
@@ -1556,8 +1558,14 @@ def k_metric(args) -> str:
     The metric half of the image folder name / k_metric column: --auto_k_metric with --auto_k, else
     "single" (one latent per rule, or SAeUron's own tau per concept with --rules saeuron - the notebooks
     label that one "paper"). Kept as "single" so earlier runs' image folders and table rows still match.
+    A non-default --auto_k_frac / --auto_k_min_k adds _f{frac} / _min{k}, so those runs' images and rows
+    don't share the default's.
     '''
-    return args.auto_k_metric if args.auto_k else "single"
+    if not args.auto_k:
+        return "single"
+    frac, min_k = getattr(args, "auto_k_frac", 0.95), getattr(args, "auto_k_min_k", 1)
+    return (args.auto_k_metric + (f"_f{frac:g}" if frac != 0.95 else "")
+            + (f"_min{min_k}" if min_k > 1 else ""))
 
 
 # SAeUron (Cywiński & Deja, arXiv:2501.18052) Table 5, Appendix G (p. 18): per-object multiplier
@@ -1829,7 +1837,8 @@ def remove_scales(args, v: dict) -> list:
 
 def auto_key(args) -> str:
     '''The auto-k results in a features json are keyed by the search settings.'''
-    return f"{args.auto_k_metric}_{args.auto_k_frac:g}_max{args.auto_k_max}"
+    min_k = getattr(args, "auto_k_min_k", 1)
+    return f"{args.auto_k_metric}_{args.auto_k_frac:g}_max{args.auto_k_max}" + (f"_min{min_k}" if min_k > 1 else "")
 
 
 def auto_rules(args) -> list:
@@ -1946,7 +1955,8 @@ def run_probe(args, entries: list, targets: list, block_list: list) -> dict:
             auto = None
             if args.auto_k:
                 auto = {"rules": auto_rules(args), "groups": owner[rows], "frac": args.auto_k_frac,
-                        "metric": args.auto_k_metric, "max_k": args.auto_k_max, "seed": args.seed,
+                        "metric": args.auto_k_metric, "max_k": args.auto_k_max, "min_k": args.auto_k_min_k,
+                        "seed": args.seed,
                         "top_n": top_n(args), **sparse_settings(args)}
             result = select_bce_and_f1(idx_all[rows], val_all[rows], labels, n_dirs,
                                        args.bce_ridge, args.bce_newton_steps,
@@ -1981,7 +1991,8 @@ def run_probe(args, entries: list, targets: list, block_list: list) -> dict:
                         # fewest top-ranked latents whose mask classifier reaches --auto_k_frac of all latents
                         order = attr["order"][:args.auto_k_max]
                         res = smallest_k(idx_all[rows], val_all[rows], labels, owner[rows], n_dirs, order,
-                                         frac=args.auto_k_frac, metric=args.auto_k_metric, seed=args.seed)
+                                         frac=args.auto_k_frac, metric=args.auto_k_metric, seed=args.seed,
+                                         min_k=args.auto_k_min_k)
                         res["top"] = [describe(j, attr["scores"][i]) for i, j in enumerate(res["latents"])]
                         res["order_top"] = [describe(j, attr["scores"][i])
                                             for i, j in enumerate(res["order"][:top_n(args)])]
@@ -2005,7 +2016,7 @@ def run_probe(args, entries: list, targets: list, block_list: list) -> dict:
                 if args.auto_k:
                     res = smallest_k(idx_all[rows], val_all[rows], labels, owner[rows], n_dirs,
                                      order[:args.auto_k_max], frac=args.auto_k_frac, metric=args.auto_k_metric,
-                                     seed=args.seed)
+                                     seed=args.seed, min_k=args.auto_k_min_k)
                     res["top"] = [describe_s(j) for j in res["latents"]]
                     res["order_top"] = [describe_s(j) for j in res["order"][:top_n(args)]]
                     result["auto_by_key"].setdefault(auto_key(args), {})[sae_rule] = res
