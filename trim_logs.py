@@ -1,14 +1,14 @@
 '''
-Trimmed copies of slurm logs, small enough to sync: per file
+Trims slurm logs in place, small enough to sync: per file
   - tqdm / progress bars: each line keeps only its last carriage-return refresh, and a run of progress lines of the same
     bar keeps only the last (ANSI cursor codes dropped)
   - a line repeated more than --max_repeat times (warnings) is kept once, at its first place, tagged [x N]
-Writes {--out}/{the log's path} (default slurm_trim/...), so a log still being written is never touched; --in_place
-rewrites the logs themselves instead, skipping any modified in the last --skip_recent minutes (a running job's log).
+Rewrites the logs themselves, skipping any modified in the last --skip_recent minutes (a running job's log); with
+--out DIR it writes trimmed copies to DIR/{the log's path} instead and leaves the logs alone.
 Run on the cluster from the repo root (it's light, but through the wrapper):
   sbatch runpycpu_chip.sh trim_logs.py                        (every log in slurm_chip)
   sbatch runpycpu_chip.sh trim_logs.py slurm_chip/seeds_autok  (only these)
-then sync the trimmed copies instead of slurm_chip: get -r slurm_trim
+then sync slurm_chip as usual: get -r slurm_chip
 '''
 import argparse
 import os
@@ -24,10 +24,9 @@ DIGITS = re.compile(r"\d+(\.\d+)?")
 parser = argparse.ArgumentParser()
 parser.add_argument("paths", nargs="*", default=["slurm_chip"],
                     help="log files or folders (their *.out / *.err, recursively); default: all of slurm_chip")
-parser.add_argument("--out", default="slurm_trim", help="trimmed copies go to {out}/{path}")
-parser.add_argument("--in_place", action="store_true", help="rewrite the logs themselves instead")
+parser.add_argument("--out", default=None, help="write trimmed copies to {out}/{path} instead of trimming in place")
 parser.add_argument("--skip_recent", type=float, default=10.0,
-                    help="--in_place: skip logs modified in the last this many minutes (running jobs)")
+                    help="in place: skip logs modified in the last this many minutes (running jobs)")
 parser.add_argument("--max_repeat", type=int, default=5, help="lines seen more often are kept once")
 
 
@@ -77,6 +76,7 @@ def logs(paths):
 
 def main():
     args = parser.parse_args()
+    args.in_place = args.out is None
     before = after = n = 0
     for path in logs(args.paths):
         if args.in_place and time.time() - os.path.getmtime(path) < 60 * args.skip_recent:
