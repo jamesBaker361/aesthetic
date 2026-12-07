@@ -6,13 +6,18 @@
 # Same 5 eval seeds / base copies / --per_seed as uc_seeds.sh; the discovery codes, unedited images and base copies are
 # reused (cache dirs). One out_dir per tau (k_metric is "single" for every fixed tau, so they can't share one), one job
 # per tau x block. All write to one table set: $OUTPUTS (rows told apart by out_dir).
+# RULE=saeuron_masked: the same with ESSI's ranking (SAeUron's score on the SAM-masked image means, not the whole image)
+# - everything else equal (tau, SAeUron's patch mask, auto gamma / alpha), so saeuron vs saeuron_masked at each tau is the
+# SAM mask's effect on the ranking alone. Its own out_dirs ({RULE}_all_tau{tau}_autog), same tables.
 # Run from the repo root on the cluster: bash scripts/uc_seeds_saeuron_tau.sh
 #   DRY=1        only print the commands
+#   RULE=...     saeuron (default) or saeuron_masked
 #   TAUS=...     default "1 3 5"
 #   SEEDS=...    eval seeds (default all five)
 #   RUNNER=...   the slurm wrapper (default runpygpu_chip.sh)
 
 RUNNER=${RUNNER:-runpygpu_chip.sh}
+RULE=${RULE:-saeuron}
 TAUS=${TAUS:-"1 3 5"}
 SEEDS=${SEEDS:-"188 288 588 688 888"}
 CLS_DIR=UnlearnCanvas/ckpts/cls_model_sdxl
@@ -49,7 +54,7 @@ submit() {  # submit NAME ARGS...
 
 for tau in $TAUS; do
   for block in $BLOCKS; do
-    submit saeuron__tau${tau}__${block//./_} --out_dir $RUN/saeuron_all_tau${tau}_autog $COMMON $TEST $AUTO \
-      --rules saeuron --saeuron_tau $tau --saeuron_mask --remove_mode saeuron --auto_gamma --block_list $block
+    submit ${RULE}__tau${tau}__${block//./_} --out_dir $RUN/${RULE}_all_tau${tau}_autog $COMMON $TEST $AUTO \
+      --rules $RULE --saeuron_tau $tau --saeuron_mask --remove_mode saeuron --auto_gamma --block_list $block
   done
 done
