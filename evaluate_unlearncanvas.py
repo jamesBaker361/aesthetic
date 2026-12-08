@@ -2630,8 +2630,9 @@ def run_answers_generate(args, models: UCModels, answers: list, var_list: list):
             save_json(manifest, spec)  # same edit, older manifest format: rewrite it, keep the images
         elif os.path.exists(manifest):
             print(f"  {folder}: latents/scale changed - regenerating its images")
-            for f in os.listdir(folder):
-                os.remove(os.path.join(folder, f))
+            for f in os.listdir(folder):  # files only: a non-default --auto_gamma_target's folder sits inside (edit_dir)
+                if os.path.isfile(os.path.join(folder, f)):
+                    os.remove(os.path.join(folder, f))
         if not os.path.exists(manifest):
             os.makedirs(folder, exist_ok=True)
             save_json(manifest, spec)
