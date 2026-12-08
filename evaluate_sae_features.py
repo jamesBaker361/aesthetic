@@ -79,6 +79,7 @@ from sam3_repo.sam3.model_builder import build_sam3_image_model
 from sam3_repo.sam3.model.sam3_image_processor import Sam3Processor
 
 from generate_clean_swap import load_sae, load_feature_mean, highlight_pixel_mask
+from raw_dictionaries import RAW_SOURCES, load_raw_dictionary
 from generate_clean_inference import read_prompts, resize_mask_to_grid
 from generate_clean_ablate import make_add_position_hook_dict
 from sparse_probe import select_bce_and_f1
@@ -97,7 +98,7 @@ parser.add_argument("--out_dir", type=str, default="evaluation/sae_eval")
 parser.add_argument("--outputs_dir", type=str, default="evaluation/outputs",
                     help="folder for results.csv: every metric per subject x block, merged across runs")
 
-parser.add_argument("--sae_source", type=str, default="local", choices=["local", "saeuron"])
+parser.add_argument("--sae_source", type=str, default="local", choices=["local", "saeuron", *RAW_SOURCES])
 parser.add_argument("--block_list", nargs="*", default=None)
 parser.add_argument("--mode", type=str, default="diff", choices=["diff", "out"],
                     help="what the SAE encodes: block output minus input ('diff') or the raw output")
@@ -215,6 +216,14 @@ def save_npz(path: str, compressed: bool = False, **arrays):
     os.replace(tmp, path)
 
 
+def latent_mean(args, sae, block: str, idx: int, device) -> float:
+    '''A latent's mean activation (the checkpoint_mean injection value): the SAE checkpoint's mean.pt, a raw
+    dictionary's mean over the discovery patches (raw_dictionaries), else 1.'''
+    if getattr(sae, "means", None) is not None:
+        return float(sae.means[idx])
+    return load_feature_mean(block, idx, device) if args.sae_source == "local" else 1.0
+
+
 def is_cuda(device) -> bool:
     return device == "cuda" or (hasattr(device, "type") and device.type == "cuda")
 
@@ -266,7 +275,10 @@ class Models:
 
     def get_sae(self, block: str):
         if block not in self.saes:
-            self.saes[block] = load_sae(block, self.args.sae_source).to(self.device)
+            source = self.args.sae_source
+            sae = (load_raw_dictionary(self.args.cache_dir, block, source) if source in RAW_SOURCES
+                   else load_sae(block, source))
+            self.saes[block] = sae.to(self.device)
         return self.saes[block]
 
     def get_sam(self):
@@ -724,14 +736,13 @@ def run_ablate_generate(args, models: Models, jobs: list, base_by_name: dict, de
             if isinstance(idx, (list, tuple)):
                 # a set: each latent's value; None -> the SAE checkpoint's mean.pt
                 values = part.get("values") or [None] * len(idx)
-                values = [v if v is not None else (load_feature_mean(block, i, device) if args.sae_source == "local"
-                                                   else 1.0) for i, v in zip(idx, values)]
+                values = [v if v is not None else latent_mean(args, sae, block, i, device) for i, v in zip(idx, values)]
                 to_vec[list(idx)] = torch.tensor(values, device=device, dtype=torch.float32)
             else:
                 if args.inject_value == "pos_mean" and job["pos_mean"] is not None:
                     value = job["pos_mean"]
-                elif args.sae_source == "local":
-                    value = load_feature_mean(block, idx, device)
+                elif args.sae_source == "local" or getattr(sae, "means", None) is not None:
+                    value = latent_mean(args, sae, block, idx, device)
                 else:
                     value = job["pos_mean"] or 1.0
                 to_vec[idx] = value

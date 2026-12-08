@@ -323,7 +323,9 @@ from evaluate_sae_features import (
     ensure_text_scores, score_cache_path, load_text_score, run_dream_sparsify, load_block_codes,
     make_zero_hook, run_remove_generate, psnr, write_outputs_results,
     run_base, run_ablate_generate, save_image, save_npz, npz_keys, npz_arrays, fill_prompt, read_lines, is_cuda,
+    latent_mean,
 )
+from raw_dictionaries import RAW_SOURCES, raw_dir, raw_path, sparse_dir_name, dictionary_names, build_neurons, build_dim
 from generate_clean_swap import load_feature_mean
 from evaluate_nsfw import fid_features, fid_cache_path, frechet_distance  # pytorch-fid, features cached per image
 
@@ -381,7 +383,7 @@ parser.add_argument("--style_mask_methods", nargs="*", default=["attention", "gr
 parser.add_argument("--frac", type=float, default=0.25,
                     help="top fraction of patches that count as positive for the attention / grad_eclip masks")
 parser.add_argument("--attn_map_size", type=int, default=64, help="grid every cross-attention map is resized to")
-parser.add_argument("--rules", nargs="*", default=["bce", "f1"], choices=["bce", "f1", "lasso", "osp", "adaptive", "attribution", "saeuron", "saeuron_masked", "casl", "casl_steer"],
+parser.add_argument("--rules", nargs="*", default=["bce", "f1"], choices=["bce", "f1", "lasso", "osp", "adaptive", "attribution", "saeuron", "saeuron_masked", "casl", "casl_steer", "dim"],
                     help="which probe rule(s) pick the latent(s) that get zeroed/injected: lowest per-latent "
                          "BCE, highest per-latent F1, or 'lasso' - the latents a joint L1 logistic "
                          "regression over every latent keeps (sparse_probe.lasso_select); 'osp' / 'adaptive' - "
@@ -490,7 +492,11 @@ parser.add_argument("--grad_eclip_style_text", type=str, default="{} style")
 parser.add_argument("--grad_eclip_model", type=str, default="ViT-B-16")
 parser.add_argument("--grad_eclip_pretrained", type=str, default="openai")
 
-parser.add_argument("--sae_source", type=str, default="local", choices=["local", "saeuron"])
+parser.add_argument("--codes_only", action="store_true",
+                    help="stop once the discovery images, raw dictionaries and codes are cached: the first job before "
+                         "parallel per-block jobs that share the codes (each entry's file holds every block)")
+parser.add_argument("--sae_source", type=str, default="local", choices=["local", "saeuron", *RAW_SOURCES],
+                    help="the dictionary the rules pick from: the SAE (local / saeuron) or raw activations - 'neurons' (the block's channels) or 'dim' (one difference-of-means direction per concept; --rules dim), see raw_dictionaries.py")
 parser.add_argument("--block_list", nargs="*", default=None)
 parser.add_argument("--mode", type=str, default="diff", choices=["diff", "out"])
 parser.add_argument("--bce_ridge", type=float, default=1e-8)
@@ -820,7 +826,7 @@ def discover_entries(args, objects: list, styles: list, style_targets: bool) -> 
         return {"name": name, "object": obj, "style": style, "seed": seed, "prompt": prompt, "source": source,
                 "image": os.path.join(d, "images", f"{name}.jpg"),
                 "embedding": os.path.join(d, "embeddings", f"{name}.npz"),
-                "sparse": os.path.join(d, "sparse", f"{name}.npz"),
+                "sparse": os.path.join(d, sparse_dir_name(args.sae_source), f"{name}.npz"),
                 "attn": os.path.join(d, "attn", f"{name}.npz")}
 
     entries = []
@@ -843,6 +849,42 @@ def concept_entries(args, entries: list, ctype: str, concept: str) -> list:
     '''Indices of the discovery images a concept is probed on.'''
     source = "prompt" if (ctype == "object" and args.object_discover_prompt_file) else "grid"
     return [n for n, e in enumerate(entries) if e["source"] == source and e[ctype] == concept]
+
+
+def ensure_raw_dictionaries(args, entries: list, targets: list, block_list: list):
+    '''
+    --sae_source neurons / dim: the raw-activation dictionary of each block (raw_dictionaries.py) from the discovery
+    embeddings, built once into {cache_dir}/discover/raw/. dim: one direction per concept with a mask (its first
+    --*_mask_methods method), from the concept's own discovery images.
+    '''
+    os.makedirs(raw_dir(args.cache_dir), exist_ok=True)
+    embeddings = [e["embedding"] for e in entries]
+    for block in block_list:
+        path = raw_path(args.cache_dir, block, args.sae_source)
+        if os.path.exists(path):
+            if args.sae_source == "dim":
+                missing = [c for t, c in targets if concept_methods(args, t) and c not in dictionary_names(args.cache_dir, block)]
+                if missing:
+                    print(f"  ! {path} has no direction for {missing} - delete it (and discover/sparse_dim) to rebuild")
+            continue
+        print(f"{args.sae_source} dictionary @ {block} -> {path}")
+        if args.sae_source == "neurons":
+            build_neurons(path, embeddings, block, args.mode)
+            continue
+        with np.load(embeddings[0]) as d:
+            gh, gw = d[f"saved_output.{block}"].shape[-2:]
+        concepts = {}
+        for ctype, concept in targets:
+            methods = concept_methods(args, ctype)
+            if not methods:
+                continue
+            labels = [(n, patch_labels(args, entries[n], ctype, concept, methods[0], gh, gw).reshape(-1).astype(bool))
+                      for n in concept_entries(args, entries, ctype, concept)]
+            if any(l.any() for _, l in labels) and any((~l).any() for _, l in labels):
+                concepts[concept] = labels
+            else:
+                print(f"  dim @ {block}: '{concept}' has no mask contrast - no direction")
+        build_dim(path, embeddings, block, args.mode, concepts)
 
 
 @torch.no_grad()
@@ -1930,6 +1972,7 @@ def run_probe(args, entries: list, targets: list, block_list: list) -> dict:
                 or (not args.auto_k and any(
                     features[c]["methods"][m][block].get(r, {}).get("tau") != saeuron_tau(args, t, c)
                     for r in saeuron_rules(args)))
+                or ("dim" in args.rules and "dim" not in features[c]["methods"][m][block])
                 or (args.auto_k and args.inject_top_k and not all(
                     has_top_k(args, a) for a in features[c]["methods"][m][block].get("auto_by_key", {})
                     .get(auto_key(args), {}).values()))]
@@ -2024,6 +2067,12 @@ def run_probe(args, entries: list, targets: list, block_list: list) -> dict:
                     tau = saeuron_tau(args, ctype, concept)
                     result[sae_rule] = {"tau": tau, "top": [describe_s(j) for j in order[:tau]]}
                     print(f"    {sae_rule}: tau {tau}, latents {order[:tau]}")
+            if "dim" in args.rules:  # the concept's own difference-of-means direction (raw_dictionaries)
+                names = dictionary_names(args.cache_dir, block)
+                if concept in names:
+                    j = names.index(concept)
+                    result["dim"] = {"top": [{"idx": j, **latent_activation_stats(idx_all[rows], val_all[rows], labels, j)}]}
+                    print(f"    dim: latent {j}")
             features[concept]["methods"].setdefault(method, {})[block] = result
             print(f"{ctype} '{concept}' ({method}) @ {block}: bce latent {result['bce']['idx']} "
                   f"(bce={result['bce']['bce']:.4f}, explained={result['bce']['loss_explained']:.3f}) | "
@@ -2388,7 +2437,7 @@ def variants(args, features: dict, random_latents: dict, targets: list, block_li
                     out.append({**common, "method": method, "block": block, "kind": "lasso",
                                 "feature_idx": lasso[0]["idx"], "latents": [d["idx"] for d in lasso],
                                 "probe": lasso[0]})
-                for sae_rule in saeuron_rules(args):
+                for sae_rule in saeuron_rules(args) + (["dim"] if "dim" in args.rules else []):
                     sae_top = info.get(sae_rule, {}).get("top", [])
                     searched = getattr(args, "saeuron_params", None)
                     if sae_rule == "saeuron" and searched is not None and \
@@ -3081,8 +3130,7 @@ def run_inject_auto_strength(args, models: UCModels, entries: list, var_list: li
                     vals = part["values"] if isinstance(part["values"], (list, tuple)) else [None] * len(part["latents"])
                     to_vec = torch.zeros(sae.decoder.weight.shape[1], device=models.device, dtype=torch.float32)
                     for j, val in zip(part["latents"], vals):
-                        to_vec[j] = float(val) if val is not None else (
-                            load_feature_mean(block, j, models.device) if args.sae_source == "local" else 1.0)
+                        to_vec[j] = float(val) if val is not None else latent_mean(args, sae, block, j, models.device)
                     unit[block] = sae.decoder(to_vec.to(sae.decoder.weight.dtype)).float().cpu().numpy()
                 if not unit:
                     print(f"  ! inject auto-strength: '{concept}' ({method}) @ {v['block']}: no mask contrast - skipped")
@@ -3450,6 +3498,8 @@ def main(args):
         # checked here, not only in run_casl: --disable_casl or a cached map would skip that check, and
         # run_probe would merge the per-block CASL rankings, whose norms don't compare across blocks
         raise ValueError("--rules casl / casl_steer are per block: not available with --joint_blocks")
+    if ("dim" in args.rules) != (args.sae_source == "dim"):
+        raise ValueError("--rules dim picks a difference-of-means direction: only with --sae_source dim (and vice versa)")
     if sparse_settings(args) and not args.auto_k:
         raise ValueError("--rules osp / adaptive pick k themselves through the auto-k search: add --auto_k")
     if args.prepare_only:
@@ -3497,13 +3547,20 @@ def main(args):
     # stages 1-3
     entries = discover_entries(args, args.object_list, args.style_list,
                                style_targets=any(t == "style" for t, _ in targets))
-    os.makedirs(os.path.join(args.cache_dir, "discover", "sparse"), exist_ok=True)
+    os.makedirs(os.path.join(args.cache_dir, "discover", sparse_dir_name(args.sae_source)), exist_ok=True)
     args.joint_offsets = None
     if not args.disable_discover_generate:
         run_discover_generate(args, models, entries, block_list)
+    if args.sae_source == "dim" and not args.disable_masks:
+        run_masks(args, models, entries, targets, device)  # before: the directions come from the SAM masks
+    if args.sae_source in RAW_SOURCES:
+        ensure_raw_dictionaries(args, entries, targets, block_list)
     if not args.disable_sparsify:
         run_dream_sparsify(args, models, entries, block_list)
-    if not args.disable_masks:
+    if args.codes_only:
+        print("discovery codes cached in", os.path.dirname(entries[0]["sparse"]))
+        return
+    if not args.disable_masks and args.sae_source != "dim":
         run_masks(args, models, entries, targets, device)
     if args.joint_blocks and not args.prepare_only:
         args.joint_offsets = joint_offsets(entries, block_list)
