@@ -67,6 +67,15 @@ import numpy as np
 import pandas as pd
 import torch
 from PIL import Image
+from diffusers.utils import logging as diffusers_logging
+from transformers.utils import logging as transformers_logging
+
+# slurm logs: diffusers' "modules in AutoencoderKL that should be kept in float32" warning comes once per generated
+# image (~200k lines a job), and the weight-loading bars once per model load - errors still print
+diffusers_logging.set_verbosity_error()
+diffusers_logging.disable_progress_bar()
+transformers_logging.set_verbosity_error()
+transformers_logging.disable_progress_bar()
 
 from experiment_helpers.gpu_details import print_details
 from experiment_helpers.argprint import print_args
