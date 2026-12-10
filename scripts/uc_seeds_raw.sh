@@ -18,6 +18,7 @@
 #   DRY=1        only print the commands
 #   ONLY=...     neurons or dim (default both)
 #   ALPHAS=...   default "1 5 10 32"
+#   NAMES=...    only these jobs (their log names, e.g. "dim_autog__up_blocks_0_attentions_0"), to resubmit some
 #   RUNNER=...   the slurm wrapper for dim (default runpygpu_chip.sh)
 #   HEAVY=...    the slurm wrapper for neurons (default runpygpu_chip_heavy.sh)
 
@@ -53,6 +54,7 @@ mkdir -p slurm_chip/seeds_raw
 ID=
 submit() {  # submit NAME WRAPPER DEPENDENCIES ARGS... (DEPENDENCIES: a job id, or "" for none) -> $ID
   local name=$1 wrapper=$2 deps=$3; shift 3
+  if [ -n "$NAMES" ] && [[ " $NAMES " != *" $name "* ]]; then ID=; return; fi  # not asked for: no job, no dependency
   echo "$name: $*"
   ID=dry_$name
   [ -n "$DRY" ] && return
@@ -68,12 +70,12 @@ if [ -z "$ONLY" ] || [ "$ONLY" = neurons ]; then
   for block in $BLOCKS; do
     for rule in saeuron_masked osp adaptive; do
       extra=; [ "$rule" = saeuron_masked ] || extra=$SPARSE
-      submit neurons_${rule}__${block//./_} $HEAVY $PREP --out_dir $RUN/neurons_${rule}_all_autok_accuracy_autog \
+      submit neurons_${rule}__${block//./_} $HEAVY "$PREP" --out_dir $RUN/neurons_${rule}_all_autok_accuracy_autog \
         $COMMON $TEST $AUTO --sae_source neurons --rules $rule $extra --auto_k --auto_k_metric accuracy --auto_gamma \
         --remove_mode saeuron --block_list $block
     done
     for tau in 1 3 5; do
-      submit neurons_saeuron_tau${tau}__${block//./_} $HEAVY $PREP --out_dir $RUN/neurons_saeuron_all_tau${tau}_autog \
+      submit neurons_saeuron_tau${tau}__${block//./_} $HEAVY "$PREP" --out_dir $RUN/neurons_saeuron_all_tau${tau}_autog \
         $COMMON $TEST $AUTO --sae_source neurons --rules saeuron --saeuron_tau $tau --saeuron_mask \
         --remove_mode saeuron --auto_gamma --block_list $block
     done
@@ -85,9 +87,9 @@ if [ -z "$ONLY" ] || [ "$ONLY" = dim ]; then
     --block_list $BLOCKS
   PREP=$ID
   for block in $BLOCKS; do
-    submit dim_autog__${block//./_} $RUNNER $PREP --out_dir $RUN/dim_autog $COMMON $TEST $AUTO --sae_source dim \
+    submit dim_autog__${block//./_} $RUNNER "$PREP" --out_dir $RUN/dim_autog $COMMON $TEST $AUTO --sae_source dim \
       --rules dim --remove_mode saeuron --auto_gamma --block_list $block
-    submit dim_g0__${block//./_} $RUNNER $PREP --out_dir $RUN/dim_g0 $COMMON $TEST \
+    submit dim_g0__${block//./_} $RUNNER "$PREP" --out_dir $RUN/dim_g0 $COMMON $TEST \
       --inject_auto_strength --inject_strength_target 0.95 --sae_source dim --rules dim --remove_mode saeuron \
       --remove_scale 0 --block_list $block
   done

@@ -12,6 +12,7 @@
 # Run from the repo root on the cluster: bash scripts/uc_seeds_alpha.sh
 #   DRY=1        only print the commands
 #   ALPHAS=...   default "1 5 10 32"
+#   NAMES=...    only these jobs (their log names, e.g. "dim_autog__up_blocks_0_attentions_0"), to resubmit some
 #   ONLY=...     fixed (part 1) or saeuron_f (part 2); default both
 #   SEEDS=...    eval seeds (default all five)
 #   RUNNER=...   the slurm wrapper (default runpygpu_chip.sh)
@@ -46,6 +47,7 @@ fi
 mkdir -p slurm_chip/seeds_alpha
 submit() {  # submit NAME ARGS...
   local name=$1; shift
+  [ -n "$NAMES" ] && [[ " $NAMES " != *" $name "* ]] && return
   echo "$name: $*"
   [ -n "$DRY" ] && return
   sbatch -J seeds_alpha --out=slurm_chip/seeds_alpha/$name.out --err=slurm_chip/seeds_alpha/$name.err \
