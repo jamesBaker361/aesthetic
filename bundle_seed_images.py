@@ -1,4 +1,4 @@
-# Bundles images of scripts/uc_seeds.sh's runs - ESSI / OSP / adaptive (auto gamma, auto alpha) vs SAeUron (searched
+# Bundles images of scripts/uc_seeds.sh's runs - Binary Search / OSP / adaptive (auto gamma, auto alpha) vs SAeUron (searched
 # gamma) - for uc_seed_images.ipynb: the same prompt + seed under every method, at every block, with each image's
 # sdxl-classifier prediction, picked to show where the methods differ (not only at random).
 #   removal     target prompts "A {concept} image in {style} style." (any of the 5 eval seeds). Per block, each method's
@@ -55,7 +55,7 @@ parser.add_argument("--cls_dir", type=str, default="UnlearnCanvas/ckpts/cls_mode
 parser.add_argument("--out", type=str, default="images_seeds")
 args = parser.parse_args()
 
-AUTOK = {"ESSI": "saeuron_masked", "OSP": "osp", "adaptive": "adaptive"}  # name -> --rules (= the rows' kind)
+AUTOK = {"Binary Search": "saeuron_masked", "OSP": "osp", "adaptive": "adaptive"}  # name -> --rules (= the rows' kind)
 CHEAP, SEARCHED = list(AUTOK), "SAeUron"
 METHODS = [*CHEAP, SEARCHED]
 AUTO = f"_sauto{args.target:g}"

@@ -1,6 +1,6 @@
 # One figure per sampled edit: the same concept + prompt + seed under every method x strength setting of the paper's
 # tables (experiments.tex), at --block (CASL-Steer 5k at --casl_block). Rows = the strength settings, columns =
-# ESSI, Adaptive, OSP, SAeUron, CASL, with the unedited image on the left. Each image is captioned with the
+# Binary Search, Adaptive, OSP, SAeUron, CASL, with the unedited image on the left. Each image is captioned with the
 # strength it used (gamma for removal, alpha for insertion).
 #   insertion  --n random (concept, base image) pairs, the base's own subject skipped: the base prompt
 #              ("a good picture of {b}", its manifest seed) with the concept inserted; rows alpha_auto,
@@ -48,7 +48,7 @@ args = parser.parse_args()
 
 BLOCK_DIR = args.block.replace(".", "_")
 CASL_BLOCK = {"down": "down_blocks.2.attentions.1", "mid": "mid_block.attentions.0"}[args.casl_block]
-AUTOK = {"ESSI": "saeuron_masked", "Adaptive": "adaptive", "OSP": "osp"}  # name -> --rules (= the rows' kind)
+AUTOK = {"Binary Search": "saeuron_masked", "Adaptive": "adaptive", "OSP": "osp"}  # name -> --rules (= the rows' kind)
 COLUMNS = [*AUTOK, "SAeUron", f"CASL ({args.casl_block})"]
 AUTO = f"_sauto{args.target:g}"
 

@@ -3,11 +3,12 @@
 # --n random concepts (--sample_seed), each with three figures; nothing is picked by how good it looks:
 #   removal    "A {concept} image in {style} style." with the concept removed (it should be gone)
 #   retain     another object's prompt under the same removal (the image should not change)
-#   insertion  "a good picture of {other object}" with the concept inserted (it should appear), at auto alpha and at
-#              fixed alphas: --sae_alpha for the SAE, --neuron_alpha for the neurons / DiM (the same alpha is a much
-#              smaller edit there; 10 and 32 are their closest KIDs at down.2.1)
-# Columns: ESSI, OSP, Adaptive, SAeUron tau 1, and a last one for the method only that side has - SAeUron searched on
-# the SAE rows, DiM on the neuron rows. SAeUron tau 1 has no fixed-alpha run on the SAE, so that cell says "not run".
+#   insertion  "a good picture of {other object}" with the concept inserted (it should appear), at auto alpha;
+#              with --fixed_alpha two more rows: --sae_alpha for the SAE, --neuron_alpha for the neurons / DiM (the same
+#              alpha is a much smaller edit there; 10 and 32 are their closest KIDs at down.2.1)
+# Columns: Binary Search (kind saeuron_masked), OSP, Adaptive, SAeUron tau 1, and a last one for the method only
+# that side has - SAeUron searched on the SAE rows, DiM on the neuron rows. SAeUron tau 1 has no fixed-alpha run on the
+# SAE, so with --fixed_alpha that cell says "not run".
 # Below each image: its strength and the sdxl classifier's object, green if that's the wanted outcome, red if not.
 # The edits come from the tables' rows (as edit_grids.py / inject_kid.py / remove_kid.py):
 #   {out_dir}/answers/{method}/{kind}_{k_metric}/{concept}/{block}/{style}_{object}_seed{seed}.jpg
@@ -39,6 +40,7 @@ parser.add_argument("--tasks", nargs="*", default=["removal", "retain", "inserti
                     choices=["removal", "retain", "insertion"])
 parser.add_argument("--sample_seed", type=int, default=0)
 parser.add_argument("--block", type=str, default="down_blocks.2.attentions.1")
+parser.add_argument("--fixed_alpha", action="store_true", help="insertion: also the fixed-alpha rows")
 parser.add_argument("--sae_alpha", type=float, default=10)
 parser.add_argument("--neuron_alpha", type=float, default=32)
 parser.add_argument("--run", type=str, default="evaluation/uc_auto")
@@ -49,7 +51,7 @@ parser.add_argument("--cls_dir", type=str, default="UnlearnCanvas/ckpts/cls_mode
 parser.add_argument("--size", type=float, default=2.0, help="inches per image")
 parser.add_argument("--out", type=str, default="raw_grids")
 
-AUTOK = {"ESSI": "saeuron_masked", "OSP": "osp", "Adaptive": "adaptive"}
+AUTOK = {"Binary Search": "saeuron_masked", "OSP": "osp", "Adaptive": "adaptive"}
 COLUMNS = [*AUTOK, "SAeUron τ=1", "SAeUron searched / DiM"]
 TABLES = {"sae": BASE, "tau": f"{BASE}_saeuron_tau", "alpha": f"{BASE}_alpha", "raw": f"{BASE}_raw"}
 
@@ -187,9 +189,10 @@ def main(args):
                        os.path.join(out, task, f"{i:02d}_{concept}_{name[:-4]}.png"), missing)
         if "insertion" in args.tasks:
             for e in pick("insertion", [b for b in bases if b["subject"].strip().lower() != concept.lower()]):
-                rows = {"SAE, auto α": ("SAE", None), "neurons, auto α": ("neurons", None),
-                        f"SAE, α = {args.sae_alpha:g}": ("SAE", args.sae_alpha),
-                        f"neurons, α = {args.neuron_alpha:g}": ("neurons", args.neuron_alpha)}
+                rows = {"SAE, auto α": ("SAE", None), "neurons, auto α": ("neurons", None)}
+                if args.fixed_alpha:
+                    rows.update({f"SAE, α = {args.sae_alpha:g}": ("SAE", args.sae_alpha),
+                                 f"neurons, α = {args.neuron_alpha:g}": ("neurons", args.neuron_alpha)})
                 cells = {(row, col): insertion_cell(args, inject, m, concept, e["name"], alpha)
                          for row, (rep, alpha) in rows.items() for col, m in reps[rep].items()}
                 figure(args, e["image"], list(rows), cells, f"Inserting {concept} into \"{e['prompt']}\" (seed {e['seed']})",
