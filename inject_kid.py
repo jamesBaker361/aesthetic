@@ -14,11 +14,17 @@
 #   {out_dir}/{--inject_root}/{method}/{kind}_{k_metric}/{object}/{block}/s{strength}/{base}.jpg
 # (the per-image inject_results files don't keep every block). Writes {outputs_dir}/uc_inject_kid.csv; n_expected is the
 # table's image count - a setting whose n_images differs is listed, and its numbers shouldn't be used.
+# --per_concept: instead, the KID of every inserted concept on its own -> {outputs_dir}/uc_inject_kid_per_concept.csv
+# (auto alpha and alpha = -gamma only): its ~19 edits of a seed against the same ~19 bases. All of them hold ONE concept
+# while the bases hold 19 others, so here a perfect insertion moves away from the bases too: it measures how far the
+# images moved, not only how broken they are.
 # Run on the cluster from the repo root:
 #   sbatch -J inject_kid runpycpu_chip.sh inject_kid.py
+#   sbatch -J inject_kid runpycpu_chip.sh inject_kid.py --per_concept
 import argparse
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pandas as pd
@@ -28,6 +34,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--outputs_dirs", nargs="*", default=[BASE, f"{BASE}_saeuron_tau", f"{BASE}_alpha", f"{BASE}_raw"])
 parser.add_argument("--base_cache_dir", type=str, default="evaluation/uc/cache_ucbase")
 parser.add_argument("--inject_root", type=str, default="inject_uc")
+parser.add_argument("--per_concept", action="store_true", help="one KID per inserted concept (see above)")
+parser.add_argument("--threads", type=int, default=16, help="--per_concept: feature files read at once")
 
 SETTING = ["out_dir", "method", "block", "kind", "k_metric", "alpha"]
 
@@ -99,6 +107,44 @@ def score_setting(args, rows: pd.DataFrame, bases: dict) -> list:
     return out
 
 
+def score_concepts(args, pool, rows: pd.DataFrame, bases: dict) -> list:
+    '''One row per concept x seed_rep of a setting; rows: one per concept x seed_rep.'''
+    out = []
+    for r in rows.itertuples():
+        folder = os.path.join(r.out_dir, args.inject_root, r.method, f"{r.kind}_{r.k_metric}", safe(r.subject),
+                              safe(r.block.replace(".", "_")), f"s{r.strength:g}")
+        names = [n for n, b in bases.items() if b["seed_rep"] == r.seed_rep]
+        found = list(pool.map(load_feature, [os.path.join(folder, f"{n}.jpg") for n in names]))
+        names, found = [n for n, f in zip(names, found) if f is not None], [f for f in found if f is not None]
+        value = np.nan
+        if len(found) >= 2:
+            x, y = np.stack(found), np.stack([bases[n]["feature"] for n in names])
+            value = 1000 * kid(x, np.arange(len(x)), np.ones(len(x)), y)
+        out.append({"subject": r.subject, "seed_rep": r.seed_rep, "strength": r.strength, "kid": value,
+                    "n_images": len(found), "n_expected": int(r.n_images)})
+    return out
+
+
+def main_per_concept(args, bases: dict):
+    with ThreadPoolExecutor(args.threads) as pool:
+        for outputs_dir in args.outputs_dirs:
+            path = os.path.join(outputs_dir, "uc_inject_results.csv")
+            if not os.path.exists(path):
+                print(f"!! {path} missing - skipped")
+                continue
+            table = pd.read_csv(path)
+            table = table[table["k_metric"].str.contains("_snegg|_sauto")]
+            keys = SETTING[:-1]
+            assert not table.duplicated([*keys, "subject", "seed_rep"]).any(), f"{path}: several strengths per concept"
+            out = []
+            for key, rows in table.groupby(keys):
+                out += [{**dict(zip(keys, key)), **s} for s in score_concepts(args, pool, rows, bases)]
+                print(f"  {outputs_dir}: {len(out)}/{len(table)} rows", flush=True)
+            dst = os.path.join(outputs_dir, "uc_inject_kid_per_concept.csv")
+            pd.DataFrame(out).to_csv(dst, index=False)
+            print(f"wrote {len(out)} rows to {dst} ({sum(s['n_images'] != s['n_expected'] for s in out)} with missing images)")
+
+
 def main(args):
     manifest = json.load(open(os.path.join(args.base_cache_dir, "base", "manifest.json")))
     bases = {}
@@ -107,6 +153,11 @@ def main(args):
         if feature is not None:  # no feature: SAM3 found no subject in it, so it has no edits
             bases[e["name"]] = {"seed_rep": e.get("seed_rep", 0), "feature": feature}
     print(f"{len(bases)} of {len(manifest)} base images with features")
+
+    if args.per_concept:
+        # _alpha's auto alpha / alpha = -gamma rows are the seeds5 ones
+        args.outputs_dirs = [d for d in args.outputs_dirs if d != f"{BASE}_alpha"]
+        return main_per_concept(args, bases)
 
     done = {}  # the tables share settings (auto alpha is in both the seeds5 and the _alpha ones)
     for outputs_dir in args.outputs_dirs:
