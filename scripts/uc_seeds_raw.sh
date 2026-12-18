@@ -18,6 +18,8 @@
 #   DRY=1        only print the commands
 #   ONLY=...     neurons or dim (default both)
 #   ALPHAS=...   default "1 5 10 32"
+#   OUTPUTS=...  table set (default evaluation/outputs_sdxlcls_ucbase_seeds5_raw). Insertion rows are replaced per
+#                method x block, not per alpha: other ALPHAS need their own OUTPUTS or the old alphas' rows go
 #   NAMES=...    only these jobs (their log names, e.g. "dim_autog__up_blocks_0_attentions_0"), to resubmit some
 #   RUNNER=...   the slurm wrapper for dim (default runpygpu_chip.sh)
 #   HEAVY=...    the slurm wrapper for neurons (default runpygpu_chip_heavy.sh)
@@ -27,7 +29,7 @@ HEAVY=${HEAVY:-runpygpu_chip_heavy.sh}
 ALPHAS=${ALPHAS:-"1 5 10 32"}
 SEEDS="188 288 588 688 888"
 CLS_DIR=UnlearnCanvas/ckpts/cls_model_sdxl
-OUTPUTS=evaluation/outputs_sdxlcls_ucbase_seeds5_raw
+OUTPUTS=${OUTPUTS:-evaluation/outputs_sdxlcls_ucbase_seeds5_raw}
 ROOT=inject_uc
 RUN=evaluation/uc_auto
 CACHE=evaluation/uc/cache

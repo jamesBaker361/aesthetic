@@ -22,13 +22,16 @@
 #   BLOCKS=...   default down_blocks.2.attentions.1
 #   NAMES=...    only these jobs (their log names, e.g. "dim__down_blocks_2_attentions_1"), to resubmit some
 #   RUNNER=...   the slurm wrapper (default runpygpu_chip_heavy.sh)
+#   OUTPUTS=...  table set (default evaluation/outputs_sdxlcls_ucbase_fixedg)
+#   SUFFIX=...   appended to every out_dir (..._fixedg$SUFFIX), e.g. for other GAMMAS while these jobs still run
 
 RUNNER=${RUNNER:-runpygpu_chip_heavy.sh}
 GAMMAS=${GAMMAS:-"0 -1 -5 -10 -20 -50"}
 SEEDS=${SEEDS:-188}
 BLOCKS=${BLOCKS:-down_blocks.2.attentions.1}
 CLS_DIR=UnlearnCanvas/ckpts/cls_model_sdxl
-OUTPUTS=evaluation/outputs_sdxlcls_ucbase_fixedg
+OUTPUTS=${OUTPUTS:-evaluation/outputs_sdxlcls_ucbase_fixedg}
+SUFFIX=${SUFFIX:-}
 RUN=evaluation/uc_auto
 CACHE=evaluation/uc/cache
 
@@ -48,9 +51,9 @@ if [ -z "$DRY" ]; then
   done
 fi
 
-mkdir -p slurm_chip/fixed_gamma_raw
+mkdir -p slurm_chip/fixed_gamma_raw$SUFFIX
 submit() {  # submit NAME OUT_DIR AUTOG_DIR ARGS... - one job per block; AUTOG_DIR: the auto-gamma run to take features/ from
-  local method=$1 out=$RUN/$2 src=$RUN/$3 block name; shift 3
+  local method=$1 out=$RUN/$2$SUFFIX src=$RUN/$3 block name; shift 3
   for block in $BLOCKS; do
     name=${method}__${block//./_}
     [ -n "$NAMES" ] && [[ " $NAMES " != *" $name "* ]] && continue
@@ -58,7 +61,7 @@ submit() {  # submit NAME OUT_DIR AUTOG_DIR ARGS... - one job per block; AUTOG_D
     [ -n "$DRY" ] && continue
     ls $src/features/*.json >/dev/null 2>&1 || { echo "!! no features in $src - skipped $name"; continue; }
     mkdir -p $out/features && cp -n $src/features/*.json $out/features/
-    sbatch -J fixedg_raw --out=slurm_chip/fixed_gamma_raw/$name.out --err=slurm_chip/fixed_gamma_raw/$name.err \
+    sbatch -J fixedg_raw --out=slurm_chip/fixed_gamma_raw$SUFFIX/$name.out --err=slurm_chip/fixed_gamma_raw$SUFFIX/$name.err \
       $RUNNER evaluate_unlearncanvas.py --out_dir $out $COMMON "$@" --block_list $block
   done
 }
