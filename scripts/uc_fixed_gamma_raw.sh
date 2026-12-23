@@ -2,7 +2,7 @@
 # Removal at fixed gammas, SAE features vs raw activations: auto gamma stops at ~0 for most of DiM's objects (its probe
 # already calls the concept gone, the classifier doesn't), so the auto-gamma runs of scripts/uc_seeds_raw.sh don't show
 # what DiM / the neurons can do. Every method at the same gammas $GAMMAS, as a curve ((UA + IRA) / 2 against FID):
-#   sae       ESSI / OSP / adaptive (auto-k on accuracy) and SAeUron at tau 1 (patch mask)
+#   sae       ESSI / OSP / adaptive (auto-k on accuracy) and SAeUron at tau $TAUS (patch mask)
 #   neurons   the same four on the block's channels (--sae_source neurons)
 #   dim       the difference-of-means direction (--sae_source dim)
 # The gammas aren't tuned per concept: compare whole curves, or pick one gamma per method on seed 188 and report it on
@@ -20,6 +20,7 @@
 #   GAMMAS=...   default "0 -1 -5 -10 -20 -50" (as uc_fixed_gamma.sh); at least two: a single one has another folder layout
 #   SEEDS=...    default 188. To add seeds list the old ones too ("188 288"): a job rewrites its method x block's rows
 #   BLOCKS=...   default down_blocks.2.attentions.1
+#   TAUS=...     SAeUron taus (default 1; the auto-gamma runs of uc_seeds_saeuron_tau.sh / uc_seeds_raw.sh have 1 3 5)
 #   NAMES=...    only these jobs (their log names, e.g. "dim__down_blocks_2_attentions_1"), to resubmit some
 #   RUNNER=...   the slurm wrapper (default runpygpu_chip_heavy.sh)
 #   OUTPUTS=...  table set (default evaluation/outputs_sdxlcls_ucbase_fixedg)
@@ -32,6 +33,7 @@ BLOCKS=${BLOCKS:-down_blocks.2.attentions.1}
 CLS_DIR=UnlearnCanvas/ckpts/cls_model_sdxl
 OUTPUTS=${OUTPUTS:-evaluation/outputs_sdxlcls_ucbase_fixedg}
 SUFFIX=${SUFFIX:-}
+TAUS=${TAUS:-1}
 RUN=evaluation/uc_auto
 CACHE=evaluation/uc/cache
 
@@ -74,8 +76,10 @@ for source in sae neurons; do
     submit ${source}_$rule ${pre}${rule}_all_autok_accuracy_fixedg ${pre}${rule}_all_autok_accuracy_autog \
       $src --rules $rule $extra --auto_k --auto_k_metric accuracy
   done
-  submit ${source}_saeuron_tau1 ${pre}saeuron_all_tau1_fixedg ${pre}saeuron_all_tau1_autog \
-    $src --rules saeuron --saeuron_tau 1 --saeuron_mask
+  for tau in $TAUS; do
+    submit ${source}_saeuron_tau$tau ${pre}saeuron_all_tau${tau}_fixedg ${pre}saeuron_all_tau${tau}_autog \
+      $src --rules saeuron --saeuron_tau $tau --saeuron_mask
+  done
 done
 if [ -z "$ONLY" ] || [ "$ONLY" = dim ]; then
   submit dim dim_fixedg dim_autog --sae_source dim --rules dim
