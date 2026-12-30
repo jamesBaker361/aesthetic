@@ -16,16 +16,21 @@
 #   ONLY=...     fixed (part 1) or saeuron_f (part 2); default both
 #   SEEDS=...    eval seeds (default all five)
 #   RUNNER=...   the slurm wrapper (default runpygpu_chip.sh)
+#   OUTPUTS=...  table set (default evaluation/outputs_sdxlcls_ucbase_seeds5_alpha). Insertion rows are replaced per
+#                method x block, not per alpha: other ALPHAS need their own OUTPUTS or the old alphas' rows go
+#   BLOCKS=...   default all four
+#   LOGS=...     log dir under slurm_chip/ (default seeds_alpha)
 
 RUNNER=${RUNNER:-runpygpu_chip.sh}
 ALPHAS=${ALPHAS:-"1 5 10 32"}
 SEEDS=${SEEDS:-"188 288 588 688 888"}
 CLS_DIR=UnlearnCanvas/ckpts/cls_model_sdxl
-OUTPUTS=evaluation/outputs_sdxlcls_ucbase_seeds5_alpha
+OUTPUTS=${OUTPUTS:-evaluation/outputs_sdxlcls_ucbase_seeds5_alpha}
 ROOT=inject_uc
 RUN=evaluation/uc_auto
 CACHE=evaluation/uc/cache
-BLOCKS="down_blocks.2.attentions.1 mid_block.attentions.0 up_blocks.0.attentions.0 up_blocks.0.attentions.1"
+BLOCKS=${BLOCKS:-"down_blocks.2.attentions.1 mid_block.attentions.0 up_blocks.0.attentions.0 up_blocks.0.attentions.1"}
+LOGS=${LOGS:-seeds_alpha}
 
 # as scripts/uc_seeds.sh, plus the fixed alphas
 COMMON="--cache_dir $CACHE --object_discover_prompt_file prompt_dir/dream_prompts.txt --discover_seeds 0 \
@@ -44,13 +49,13 @@ if [ -z "$DRY" ]; then
   done
 fi
 
-mkdir -p slurm_chip/seeds_alpha
+mkdir -p slurm_chip/$LOGS
 submit() {  # submit NAME ARGS...
   local name=$1; shift
   [ -n "$NAMES" ] && [[ " $NAMES " != *" $name "* ]] && return
   echo "$name: $*"
   [ -n "$DRY" ] && return
-  sbatch -J seeds_alpha --out=slurm_chip/seeds_alpha/$name.out --err=slurm_chip/seeds_alpha/$name.err \
+  sbatch -J seeds_alpha --out=slurm_chip/$LOGS/$name.out --err=slurm_chip/$LOGS/$name.err \
     $RUNNER evaluate_unlearncanvas.py "$@"
 }
 

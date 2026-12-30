@@ -15,24 +15,31 @@
 #   TAUS=...     default "1 3 5"
 #   SEEDS=...    eval seeds (default all five)
 #   RUNNER=...   the slurm wrapper (default runpygpu_chip.sh)
+#   ALPHAS=...   fixed insertion alphas (--strength_list, as uc_seeds_alpha.sh; default none)
+#   OUTPUTS=...  table set (default evaluation/outputs_sdxlcls_ucbase_seeds5_saeuron_tau); with ALPHAS give a new one,
+#                since insertion rows are replaced per method x block
+#   BLOCKS=...   default all four
+#   LOGS=...     log dir under slurm_chip/ (default seeds_saeuron_tau)
 
 RUNNER=${RUNNER:-runpygpu_chip.sh}
 RULE=${RULE:-saeuron}
 TAUS=${TAUS:-"1 3 5"}
 SEEDS=${SEEDS:-"188 288 588 688 888"}
 CLS_DIR=UnlearnCanvas/ckpts/cls_model_sdxl
-OUTPUTS=evaluation/outputs_sdxlcls_ucbase_seeds5_saeuron_tau
+ALPHAS=${ALPHAS:-}
+OUTPUTS=${OUTPUTS:-evaluation/outputs_sdxlcls_ucbase_seeds5_saeuron_tau}
 ROOT=inject_uc
 RUN=evaluation/uc_auto
 CACHE=evaluation/uc/cache
-BLOCKS="down_blocks.2.attentions.1 mid_block.attentions.0 up_blocks.0.attentions.0 up_blocks.0.attentions.1"
+BLOCKS=${BLOCKS:-"down_blocks.2.attentions.1 mid_block.attentions.0 up_blocks.0.attentions.0 up_blocks.0.attentions.1"}
+LOGS=${LOGS:-seeds_saeuron_tau}
 
 # as scripts/uc_seeds.sh
 COMMON="--cache_dir $CACHE --object_discover_prompt_file prompt_dir/dream_prompts.txt --discover_seeds 0 \
   --target_styles --object_mask_methods sam --style_mask_methods --eval_scope all --eval_seeds $SEEDS \
   --n_random_controls 0 --inject_value checkpoint_mean --disable_clip --per_seed"
 CKPTS="--style_ckpt $CLS_DIR/style_sdxl.pth --class_ckpt $CLS_DIR/class_sdxl.pth --tag sdxlcls"
-TEST="$CKPTS --outputs_dir $OUTPUTS --strength_list \
+TEST="$CKPTS --outputs_dir $OUTPUTS --strength_list $ALPHAS \
   --base_prompt_file prompt_dir/base_prompts_uc.txt --base_subject_file prompt_dir/base_subjects_uc.txt \
   --base_cache_dir evaluation/uc/cache_ucbase --inject_root $ROOT --base_seeds 5"
 AUTO="--inject_auto_strength --inject_strength_target 0.95 --inject_neg_gamma"
@@ -43,12 +50,12 @@ if [ -z "$DRY" ]; then
   done
 fi
 
-mkdir -p slurm_chip/seeds_saeuron_tau
+mkdir -p slurm_chip/$LOGS
 submit() {  # submit NAME ARGS...
   local name=$1; shift
   echo "$name: $*"
   [ -n "$DRY" ] && return
-  sbatch -J seeds_tau --out=slurm_chip/seeds_saeuron_tau/$name.out --err=slurm_chip/seeds_saeuron_tau/$name.err \
+  sbatch -J seeds_tau --out=slurm_chip/$LOGS/$name.out --err=slurm_chip/$LOGS/$name.err \
     $RUNNER evaluate_unlearncanvas.py "$@"
 }
 
