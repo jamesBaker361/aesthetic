@@ -20,6 +20,7 @@
 #                since insertion rows are replaced per method x block
 #   BLOCKS=...   default all four
 #   LOGS=...     log dir under slurm_chip/ (default seeds_saeuron_tau)
+#   NAMES=...    only these jobs (their log names, e.g. "saeuron__tau1__mid_block_attentions_0"), to resubmit some
 
 RUNNER=${RUNNER:-runpygpu_chip.sh}
 RULE=${RULE:-saeuron}
@@ -53,6 +54,7 @@ fi
 mkdir -p slurm_chip/$LOGS
 submit() {  # submit NAME ARGS...
   local name=$1; shift
+  [ -n "$NAMES" ] && [[ " $NAMES " != *" $name "* ]] && return
   echo "$name: $*"
   [ -n "$DRY" ] && return
   sbatch -J seeds_tau --out=slurm_chip/$LOGS/$name.out --err=slurm_chip/$LOGS/$name.err \
